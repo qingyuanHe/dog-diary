@@ -38,6 +38,7 @@ def app(monkeypatch):
 
     # Configure for testing
     flask_app.config['TESTING'] = True
+    flask_app.config['WTF_CSRF_ENABLED'] = False  # 禁用 CSRF 保护用于测试
     flask_app.config['UPLOAD_FOLDER'] = tempfile.mkdtemp()
     flask_app.config['DIARY_FOLDER'] = tempfile.mkdtemp()
     flask_app.config['RAW_FOLDER'] = tempfile.mkdtemp()

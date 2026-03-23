@@ -5,6 +5,9 @@ from src.analyzer import ImageAnalyzer
 from src.diary_generator import DiaryGenerator
 from src.storage import StorageManager
 from src.logging_config import setup_logging
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from flask_wtf.csrf import CSRFProtect
 import logging
 
 # 初始化日志系统
@@ -13,6 +16,31 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.config.from_object(Config)
+
+# 初始化 CSRF 保护（测试模式下禁用）
+if not app.config.get('TESTING'):
+    csrf = CSRFProtect(app)
+else:
+    csrf = None
+    logger.info("CSRF protection disabled in testing mode")
+
+# 初始化速率限制器
+limiter = Limiter(
+    app=app,
+    key_func=get_remote_address,
+    default_limits=["200 per day", "50 per hour"],
+    storage_uri="memory://",
+)
+
+# 添加安全响应头
+@app.after_request
+def add_security_headers(response):
+    """添加安全响应头"""
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+    response.headers['X-XSS-Protection'] = '1; mode=block'
+    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    return response
 
 logger.info("Flask application starting...")
 
@@ -54,9 +82,11 @@ def index():
 
 
 @app.route('/upload', methods=['POST'])
+@limiter.limit("10 per hour")  # 限制每小时最多 10 次上传
 def upload():
     """处理文件上传和日记生成"""
     try:
+        logger.info("Upload request received")
         # 获取日期
         date = request.form.get('date', datetime.now().strftime('%Y-%m-%d'))
 
