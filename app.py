@@ -4,9 +4,17 @@ from config import Config
 from src.analyzer import ImageAnalyzer
 from src.diary_generator import DiaryGenerator
 from src.storage import StorageManager
+from src.logging_config import setup_logging
+import logging
+
+# 初始化日志系统
+setup_logging(log_level=Config.LOG_LEVEL if hasattr(Config, 'LOG_LEVEL') else 'INFO')
+logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.config.from_object(Config)
+
+logger.info("Flask application starting...")
 
 # 延迟初始化组件（用于测试和避免导入时初始化）
 _analyzer = None

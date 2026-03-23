@@ -1,15 +1,22 @@
 import anthropic
 import base64
+import logging
 from pathlib import Path
 from typing import List, Dict, Any
 from config import Config
+from src.utils import retry_with_backoff, APIError
+
+logger = logging.getLogger(__name__)
 
 
 class ImageAnalyzer:
     """使用 Claude API 分析狗狗图片"""
 
     def __init__(self):
-        self.client = anthropic.Anthropic(api_key=Config.ANTHROPIC_API_KEY)
+        self.client = anthropic.Anthropic(
+            api_key=Config.ANTHROPIC_API_KEY,
+            timeout=60.0  # 60 秒超时
+        )
 
     def _encode_image(self, image_path: str) -> tuple[str, str]:
         """将图片编码为 base64"""
@@ -29,11 +36,17 @@ class ImageAnalyzer:
 
         return image_data, media_type
 
+    @retry_with_backoff(
+        max_retries=3,
+        initial_delay=1.0,
+        exceptions=(anthropic.APIError, anthropic.APITimeoutError)
+    )
     def analyze_image(self, image_path: str) -> Dict[str, Any]:
-        """分析单张图片"""
-        image_data, media_type = self._encode_image(image_path)
+        """分析单张图片（带重试逻辑）"""
+        try:
+            image_data, media_type = self._encode_image(image_path)
 
-        prompt = """你是一只狗狗，正在回顾自己的一天。请根据这张照片，描述你看到了什么、做了什么、感受如何。
+            prompt = """你是一只狗狗，正在回顾自己的一天。请根据这张照片，描述你看到了什么、做了什么、感受如何。
 
 注意：
 1. 用第一人称（我）
@@ -44,39 +57,46 @@ class ImageAnalyzer:
 
 请用中文回答。"""
 
-        response = self.client.messages.create(
-            model=Config.MODEL,
-            max_tokens=1024,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": image_data
-                        }
-                    },
-                    {"type": "text", "text": prompt}
-                ]
-            }]
-        )
+            response = self.client.messages.create(
+                model=Config.MODEL,
+                max_tokens=1024,
+                messages=[{
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": media_type,
+                                "data": image_data
+                            }
+                        },
+                        {"type": "text", "text": prompt}
+                    ]
+                }]
+            )
 
-        # 提取文本内容
-        text_content = next(
-            (block.text for block in response.content if block.type == "text"),
-            ""
-        )
+            # 提取文本内容
+            text_content = next(
+                (block.text for block in response.content if block.type == "text"),
+                ""
+            )
 
-        return {
-            "image_path": image_path,
-            "analysis": text_content,
-            "usage": {
-                "input_tokens": response.usage.input_tokens,
-                "output_tokens": response.usage.output_tokens
+            return {
+                "image_path": image_path,
+                "analysis": text_content,
+                "usage": {
+                    "input_tokens": response.usage.input_tokens,
+                    "output_tokens": response.usage.output_tokens
+                }
             }
-        }
+
+        except anthropic.APIError as e:
+            logger.error(f"API error analyzing image {image_path}: {str(e)}")
+            raise APIError(f"API 调用失败: {str(e)}") from e
+        except Exception as e:
+            logger.error(f"Unexpected error analyzing image {image_path}: {str(e)}")
+            raise
 
     def analyze_multiple_images(self, image_paths: List[str]) -> List[Dict[str, Any]]:
         """分析多张图片"""
@@ -85,7 +105,9 @@ class ImageAnalyzer:
             try:
                 result = self.analyze_image(image_path)
                 results.append(result)
+                logger.info(f"Successfully analyzed image: {image_path}")
             except Exception as e:
+                logger.error(f"Failed to analyze image {image_path}: {str(e)}")
                 results.append({
                     "image_path": image_path,
                     "analysis": f"分析失败: {str(e)}",
@@ -93,8 +115,13 @@ class ImageAnalyzer:
                 })
         return results
 
+    @retry_with_backoff(
+        max_retries=3,
+        initial_delay=1.0,
+        exceptions=(anthropic.APIError, anthropic.APITimeoutError)
+    )
     def synthesize_day_summary(self, analyses: List[Dict[str, Any]]) -> str:
-        """综合多个时间点的分析，生成一天的总结"""
+        """综合多个时间点的分析，生成一天的总结（带重试逻辑）"""
         if not analyses:
             return ""
 
@@ -120,13 +147,21 @@ class ImageAnalyzer:
 
 请用中文回答。"""
 
-        response = self.client.messages.create(
-            model=Config.MODEL,
-            max_tokens=1024,
-            messages=[{"role": "user", "content": prompt}]
-        )
+        try:
+            response = self.client.messages.create(
+                model=Config.MODEL,
+                max_tokens=1024,
+                messages=[{"role": "user", "content": prompt}]
+            )
 
-        return next(
-            (block.text for block in response.content if block.type == "text"),
-            ""
-        )
+            return next(
+                (block.text for block in response.content if block.type == "text"),
+                ""
+            )
+
+        except anthropic.APIError as e:
+            logger.error(f"API error synthesizing summary: {str(e)}")
+            raise APIError(f"API 调用失败: {str(e)}") from e
+        except Exception as e:
+            logger.error(f"Unexpected error synthesizing summary: {str(e)}")
+            raise
