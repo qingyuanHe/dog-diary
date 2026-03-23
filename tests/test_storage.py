@@ -90,7 +90,7 @@ class TestStorageManager:
         diary = storage.get_diary_by_date("2099-12-31")
         assert diary is None
 
-    def test_get_all_diaries(self, storage):
+    def test_get_all_diaries(self, storage, sample_diary_data):
         """Test retrieving all diaries sorted by date."""
         # Create multiple diaries
         diaries_data = [

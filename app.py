@@ -8,10 +8,34 @@ from src.storage import StorageManager
 app = Flask(__name__)
 app.config.from_object(Config)
 
-# 初始化组件
-analyzer = ImageAnalyzer()
-generator = DiaryGenerator()
-storage = StorageManager()
+# 延迟初始化组件（用于测试和避免导入时初始化）
+_analyzer = None
+_generator = None
+_storage = None
+
+
+def get_analyzer():
+    """获取 ImageAnalyzer 实例（延迟初始化）"""
+    global _analyzer
+    if _analyzer is None:
+        _analyzer = ImageAnalyzer()
+    return _analyzer
+
+
+def get_generator():
+    """获取 DiaryGenerator 实例（延迟初始化）"""
+    global _generator
+    if _generator is None:
+        _generator = DiaryGenerator()
+    return _generator
+
+
+def get_storage():
+    """获取 StorageManager 实例（延迟初始化）"""
+    global _storage
+    if _storage is None:
+        _storage = StorageManager()
+    return _storage
 
 
 @app.route('/')
@@ -29,7 +53,7 @@ def upload():
         date = request.form.get('date', datetime.now().strftime('%Y-%m-%d'))
 
         # 检查是否已存在该日期的日记
-        if storage.diary_exists(date):
+        if get_storage().diary_exists(date):
             return jsonify({
                 'success': False,
                 'error': f'{date} 的日记已存在，请先删除旧日记或选择其他日期'
@@ -48,7 +72,7 @@ def upload():
         for file in files:
             if file and file.filename:
                 try:
-                    filepath = storage.save_uploaded_file(file, date)
+                    filepath = get_storage().save_uploaded_file(file, date)
                     image_paths.append(filepath)
                 except ValueError as e:
                     return jsonify({
@@ -63,16 +87,16 @@ def upload():
             }), 400
 
         # 分析图片
-        analyses = analyzer.analyze_multiple_images(image_paths)
+        analyses = get_analyzer().analyze_multiple_images(image_paths)
 
         # 生成一天的总结
-        day_summary = analyzer.synthesize_day_summary(analyses)
+        day_summary = get_analyzer().synthesize_day_summary(analyses)
 
         # 生成完整日记
-        diary_data = generator.generate_diary(day_summary, date, image_paths)
+        diary_data = get_generator().generate_diary(day_summary, date, image_paths)
 
         # 保存日记
-        storage.save_diary(diary_data)
+        get_storage().save_diary(diary_data)
 
         return jsonify({
             'success': True,
@@ -90,7 +114,7 @@ def upload():
 @app.route('/diary/<date>')
 def view_diary(date):
     """查看指定日期的日记"""
-    diary = storage.get_diary_by_date(date)
+    diary = get_storage().get_diary_by_date(date)
     if not diary:
         return render_template('error.html', message=f'未找到 {date} 的日记'), 404
 
@@ -100,14 +124,14 @@ def view_diary(date):
 @app.route('/history')
 def history():
     """历史记录页面"""
-    diaries = storage.get_all_diaries()
+    diaries = get_storage().get_all_diaries()
     return render_template('history.html', diaries=diaries)
 
 
 @app.route('/api/diary/<date>', methods=['DELETE'])
 def delete_diary(date):
     """删除指定日期的日记"""
-    if storage.delete_diary(date):
+    if get_storage().delete_diary(date):
         return jsonify({'success': True})
     return jsonify({'success': False, 'error': '日记不存在'}), 404
 
@@ -115,7 +139,7 @@ def delete_diary(date):
 @app.route('/api/diaries')
 def get_diaries():
     """获取所有日记列表（API）"""
-    diaries = storage.get_all_diaries()
+    diaries = get_storage().get_all_diaries()
     return jsonify(diaries)
 
 

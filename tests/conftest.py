@@ -10,13 +10,32 @@ from flask import Flask
 
 
 @pytest.fixture
-def app():
+def app(monkeypatch):
     """Create and configure a test Flask app instance."""
+    # Import app module
+    import app as app_module
     from app import app as flask_app
+
+    # Configure for testing
     flask_app.config['TESTING'] = True
     flask_app.config['UPLOAD_FOLDER'] = tempfile.mkdtemp()
     flask_app.config['DIARY_FOLDER'] = tempfile.mkdtemp()
     flask_app.config['RAW_FOLDER'] = tempfile.mkdtemp()
+
+    # Create a real StorageManager with test directories
+    from src.storage import StorageManager
+    test_storage = StorageManager()
+    test_storage.upload_folder = Path(flask_app.config['UPLOAD_FOLDER'])
+    test_storage.raw_folder = Path(flask_app.config['RAW_FOLDER'])
+    test_storage.diary_folder = Path(flask_app.config['DIARY_FOLDER'])
+    test_storage.upload_folder.mkdir(parents=True, exist_ok=True)
+    test_storage.raw_folder.mkdir(parents=True, exist_ok=True)
+    test_storage.diary_folder.mkdir(parents=True, exist_ok=True)
+
+    # Set the global instances for testing (bypass lazy initialization)
+    app_module._storage = test_storage
+    app_module._analyzer = MagicMock()
+    app_module._generator = MagicMock()
 
     yield flask_app
 
@@ -24,6 +43,11 @@ def app():
     shutil.rmtree(flask_app.config['UPLOAD_FOLDER'], ignore_errors=True)
     shutil.rmtree(flask_app.config['DIARY_FOLDER'], ignore_errors=True)
     shutil.rmtree(flask_app.config['RAW_FOLDER'], ignore_errors=True)
+
+    # Reset global instances
+    app_module._storage = None
+    app_module._analyzer = None
+    app_module._generator = None
 
 
 @pytest.fixture

@@ -39,8 +39,12 @@ class StorageManager:
         raw_filepath = self.raw_folder / filename
         shutil.copy2(str(filepath), str(raw_filepath))
 
-        # 返回相对路径
-        return str(filepath.relative_to(Path.cwd()))
+        # 返回路径（尝试相对路径，失败则返回绝对路径）
+        try:
+            return str(filepath.relative_to(Path.cwd()))
+        except ValueError:
+            # 文件不在 cwd 下（例如测试中的临时目录）
+            return str(filepath)
 
     def save_diary(self, diary_data: Dict[str, Any]) -> str:
         """保存日记到 JSON 文件"""
