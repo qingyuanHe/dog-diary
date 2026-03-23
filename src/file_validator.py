@@ -5,9 +5,16 @@ import logging
 from pathlib import Path
 from typing import Tuple, Optional
 from PIL import Image
-import magic
 
 logger = logging.getLogger(__name__)
+
+# Try to import python-magic, but make it optional
+try:
+    import magic
+    MAGIC_AVAILABLE = True
+except (ImportError, OSError) as e:
+    MAGIC_AVAILABLE = False
+    logger.warning(f"python-magic not available: {str(e)}. MIME type validation will be skipped.")
 
 # Configuration
 MAX_FILE_SIZE = 16 * 1024 * 1024  # 16 MB
@@ -62,19 +69,23 @@ def validate_file_extension(filename: str) -> None:
     logger.debug(f"File extension validation passed: {ext}")
 
 
-def validate_mime_type(file_path: str) -> str:
+def validate_mime_type(file_path: str) -> Optional[str]:
     """
-    Validate MIME type by reading file content.
+    Validate MIME type by reading file content (if python-magic is available).
 
     Args:
         file_path: Path to the file
 
     Returns:
-        Detected MIME type
+        Detected MIME type, or None if magic is not available
 
     Raises:
         FileValidationError: If MIME type is not allowed
     """
+    if not MAGIC_AVAILABLE:
+        logger.debug("MIME type validation skipped (python-magic not available)")
+        return None
+
     try:
         mime = magic.Magic(mime=True)
         detected_mime = mime.from_file(file_path)
@@ -151,7 +162,7 @@ def validate_uploaded_file(file_path: str, original_filename: str) -> dict:
     # Run all validations
     validate_file_size(file_size)
     validate_file_extension(original_filename)
-    mime_type = validate_mime_type(file_path)
+    mime_type = validate_mime_type(file_path)  # Optional, returns None if not available
     width, height = validate_image_content(file_path)
 
     result = {
