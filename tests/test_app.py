@@ -24,6 +24,8 @@ class TestFlaskApp:
         """Test successful file upload and diary generation."""
         # Configure the mock analyzer and generator
         import app as app_module
+        from PIL import Image
+        import io
 
         app_module._analyzer.analyze_multiple_images.return_value = [
             {"image_path": "test.jpg", "analysis": "测试分析"}
@@ -38,10 +40,16 @@ class TestFlaskApp:
             "created_at": "2024-03-23T10:00:00"
         }
 
+        # Create a valid test image
+        img = Image.new('RGB', (100, 100), color='blue')
+        img_bytes = io.BytesIO()
+        img.save(img_bytes, 'JPEG')
+        img_bytes.seek(0)
+
         # Create test file
         data = {
             'date': '2024-03-23',
-            'images': (BytesIO(b'fake image content'), 'test.jpg')
+            'images': (img_bytes, 'test.jpg')
         }
 
         # Upload file

@@ -28,10 +28,18 @@ class TestStorageManager:
 
     def test_save_uploaded_file(self, storage):
         """Test saving an uploaded file."""
+        from PIL import Image
+        import io
+
+        # Create a valid test image
+        img = Image.new('RGB', (50, 50), color='green')
+        img_bytes = io.BytesIO()
+        img.save(img_bytes, 'JPEG')
+        img_bytes.seek(0)
+
         # Create a mock file
-        file_content = b"fake image content"
         file = FileStorage(
-            stream=BytesIO(file_content),
+            stream=img_bytes,
             filename="test_dog.jpg",
             content_type="image/jpeg"
         )
