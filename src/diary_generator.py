@@ -4,8 +4,10 @@ from datetime import datetime
 from typing import List, Dict, Any
 from config import Config
 from src.utils import retry_with_backoff, APIError
+from src.cost_tracker import get_cost_tracker
 
 logger = logging.getLogger(__name__)
+cost_tracker = get_cost_tracker()
 
 
 class DiaryGenerator:
@@ -41,6 +43,13 @@ class DiaryGenerator:
                 (block.text for block in response.content if block.type == "text"),
                 "我的一天"
             ).strip()
+
+            # 追踪 API 成本
+            cost_tracker.track_api_call(
+                operation="generate_title",
+                input_tokens=response.usage.input_tokens,
+                output_tokens=response.usage.output_tokens
+            )
 
             logger.info(f"Generated title: {title}")
             return title
@@ -79,6 +88,14 @@ class DiaryGenerator:
 
             # 分割并清理
             moods = [m.strip() for m in mood_text.split(',') if m.strip()]
+
+            # 追踪 API 成本
+            cost_tracker.track_api_call(
+                operation="extract_mood",
+                input_tokens=response.usage.input_tokens,
+                output_tokens=response.usage.output_tokens
+            )
+
             logger.info(f"Extracted moods: {moods}")
             return moods[:3]  # 最多3个
 

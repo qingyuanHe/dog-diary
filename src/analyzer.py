@@ -5,8 +5,10 @@ from pathlib import Path
 from typing import List, Dict, Any
 from config import Config
 from src.utils import retry_with_backoff, APIError
+from src.cost_tracker import get_cost_tracker
 
 logger = logging.getLogger(__name__)
+cost_tracker = get_cost_tracker()
 
 
 class ImageAnalyzer:
@@ -82,6 +84,14 @@ class ImageAnalyzer:
                 ""
             )
 
+            # 追踪 API 成本
+            cost_tracker.track_api_call(
+                operation="analyze_image",
+                input_tokens=response.usage.input_tokens,
+                output_tokens=response.usage.output_tokens,
+                metadata={"image_path": image_path}
+            )
+
             return {
                 "image_path": image_path,
                 "analysis": text_content,
@@ -154,10 +164,20 @@ class ImageAnalyzer:
                 messages=[{"role": "user", "content": prompt}]
             )
 
-            return next(
+            result = next(
                 (block.text for block in response.content if block.type == "text"),
                 ""
             )
+
+            # 追踪 API 成本
+            cost_tracker.track_api_call(
+                operation="synthesize_day_summary",
+                input_tokens=response.usage.input_tokens,
+                output_tokens=response.usage.output_tokens,
+                metadata={"num_analyses": len(observations)}
+            )
+
+            return result
 
         except anthropic.APIError as e:
             logger.error(f"API error synthesizing summary: {str(e)}")

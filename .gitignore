@@ -18,6 +18,7 @@ data/diaries/*
 !data/diaries/.gitkeep
 data/raw/*
 !data/raw/.gitkeep
+data/api_costs.json
 
 # IDE
 .vscode/

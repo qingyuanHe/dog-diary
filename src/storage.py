@@ -1,11 +1,15 @@
 import json
 import os
 import shutil
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 from werkzeug.utils import secure_filename
 from config import Config
+from src.file_validator import validate_uploaded_file, FileValidationError
+
+logger = logging.getLogger(__name__)
 
 
 class StorageManager:
@@ -22,7 +26,7 @@ class StorageManager:
         self.diary_folder.mkdir(parents=True, exist_ok=True)
 
     def save_uploaded_file(self, file, date: str) -> str:
-        """保存上传的文件"""
+        """保存上传的文件（带验证）"""
         if not file or not Config.allowed_file(file.filename):
             raise ValueError(f"不支持的文件类型: {file.filename}")
 
@@ -35,16 +39,32 @@ class StorageManager:
         filepath = self.upload_folder / filename
         file.save(str(filepath))
 
-        # 备份到 raw 目录
-        raw_filepath = self.raw_folder / filename
-        shutil.copy2(str(filepath), str(raw_filepath))
-
-        # 返回路径（尝试相对路径，失败则返回绝对路径）
         try:
-            return str(filepath.relative_to(Path.cwd()))
-        except ValueError:
-            # 文件不在 cwd 下（例如测试中的临时目录）
-            return str(filepath)
+            # 验证文件
+            validation_result = validate_uploaded_file(str(filepath), file.filename)
+            logger.info(
+                f"File validated: {filename}, "
+                f"size={validation_result['file_size']}, "
+                f"dimensions={validation_result['dimensions']}"
+            )
+
+            # 备份到 raw 目录
+            raw_filepath = self.raw_folder / filename
+            shutil.copy2(str(filepath), str(raw_filepath))
+
+            # 返回路径（尝试相对路径，失败则返回绝对路径）
+            try:
+                return str(filepath.relative_to(Path.cwd()))
+            except ValueError:
+                # 文件不在 cwd 下（例如测试中的临时目录）
+                return str(filepath)
+
+        except FileValidationError as e:
+            # 验证失败，删除文件
+            logger.error(f"File validation failed for {filename}: {str(e)}")
+            if filepath.exists():
+                filepath.unlink()
+            raise ValueError(str(e))
 
     def save_diary(self, diary_data: Dict[str, Any]) -> str:
         """保存日记到 JSON 文件"""

@@ -151,5 +151,28 @@ def get_diaries():
     return jsonify(diaries)
 
 
+@app.route('/costs')
+def view_costs():
+    """查看 API 成本仪表板"""
+    from src.cost_tracker import get_cost_tracker
+    tracker = get_cost_tracker()
+
+    # 获取不同时间段的统计
+    all_time = tracker.get_summary()
+    monthly = tracker.get_summary(days=30)
+    weekly = tracker.get_summary(days=7)
+    daily = tracker.get_summary(days=1)
+
+    # 检查警告
+    warnings = tracker.check_warnings()
+
+    return render_template('costs.html',
+                         all_time=all_time,
+                         monthly=monthly,
+                         weekly=weekly,
+                         daily=daily,
+                         warnings=warnings)
+
+
 if __name__ == '__main__':
     app.run(debug=Config.DEBUG, host='0.0.0.0', port=5000)
