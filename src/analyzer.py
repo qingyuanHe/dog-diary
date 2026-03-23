@@ -15,10 +15,16 @@ class ImageAnalyzer:
     """使用 Claude API 分析狗狗图片"""
 
     def __init__(self):
-        self.client = anthropic.Anthropic(
-            api_key=Config.ANTHROPIC_API_KEY,
-            timeout=60.0  # 60 秒超时
-        )
+        # 支持自定义 API 端点（用于第三方服务）
+        client_kwargs = {
+            'api_key': Config.ANTHROPIC_API_KEY,
+            'timeout': 60.0  # 60 秒超时
+        }
+        if Config.API_BASE_URL:
+            client_kwargs['base_url'] = Config.API_BASE_URL
+            logger.info(f"Using custom API base URL: {Config.API_BASE_URL}")
+
+        self.client = anthropic.Anthropic(**client_kwargs)
 
     def _encode_image(self, image_path: str) -> tuple[str, str]:
         """将图片编码为 base64"""

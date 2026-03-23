@@ -6,6 +6,7 @@ load_dotenv()
 class Config:
     # Anthropic API
     ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY')
+    API_BASE_URL = os.getenv('API_BASE_URL', None)  # 支持自定义 API 端点
 
     # Flask
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-production')
