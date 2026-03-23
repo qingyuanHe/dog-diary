@@ -1,0 +1,132 @@
+import anthropic
+import base64
+from pathlib import Path
+from typing import List, Dict, Any
+from config import Config
+
+
+class ImageAnalyzer:
+    """使用 Claude API 分析狗狗图片"""
+
+    def __init__(self):
+        self.client = anthropic.Anthropic(api_key=Config.ANTHROPIC_API_KEY)
+
+    def _encode_image(self, image_path: str) -> tuple[str, str]:
+        """将图片编码为 base64"""
+        path = Path(image_path)
+        with open(path, 'rb') as f:
+            image_data = base64.standard_b64encode(f.read()).decode('utf-8')
+
+        # 确定 MIME 类型
+        ext = path.suffix.lower()
+        mime_types = {
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.png': 'image/png',
+            '.gif': 'image/gif'
+        }
+        media_type = mime_types.get(ext, 'image/jpeg')
+
+        return image_data, media_type
+
+    def analyze_image(self, image_path: str) -> Dict[str, Any]:
+        """分析单张图片"""
+        image_data, media_type = self._encode_image(image_path)
+
+        prompt = """你是一只狗狗，正在回顾自己的一天。请根据这张照片，描述你看到了什么、做了什么、感受如何。
+
+注意：
+1. 用第一人称（我）
+2. 关注情绪和感受（开心、好奇、困倦、兴奋等）
+3. 注意环境细节（阳光、气味的暗示、人的表情等）
+4. 保持狗狗的视角和思维方式
+5. 用简短的段落描述，不要太长
+
+请用中文回答。"""
+
+        response = self.client.messages.create(
+            model=Config.MODEL,
+            max_tokens=1024,
+            messages=[{
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": media_type,
+                            "data": image_data
+                        }
+                    },
+                    {"type": "text", "text": prompt}
+                ]
+            }]
+        )
+
+        # 提取文本内容
+        text_content = next(
+            (block.text for block in response.content if block.type == "text"),
+            ""
+        )
+
+        return {
+            "image_path": image_path,
+            "analysis": text_content,
+            "usage": {
+                "input_tokens": response.usage.input_tokens,
+                "output_tokens": response.usage.output_tokens
+            }
+        }
+
+    def analyze_multiple_images(self, image_paths: List[str]) -> List[Dict[str, Any]]:
+        """分析多张图片"""
+        results = []
+        for image_path in image_paths:
+            try:
+                result = self.analyze_image(image_path)
+                results.append(result)
+            except Exception as e:
+                results.append({
+                    "image_path": image_path,
+                    "analysis": f"分析失败: {str(e)}",
+                    "error": True
+                })
+        return results
+
+    def synthesize_day_summary(self, analyses: List[Dict[str, Any]]) -> str:
+        """综合多个时间点的分析，生成一天的总结"""
+        if not analyses:
+            return ""
+
+        # 构建综合提示
+        observations = []
+        for i, analysis in enumerate(analyses, 1):
+            if not analysis.get('error'):
+                observations.append(f"时刻 {i}:\n{analysis['analysis']}")
+
+        if not observations:
+            return "今天没有记录到什么特别的事情。"
+
+        prompt = f"""你是一只狗狗，正在回顾自己的一天。以下是你在不同时刻的观察和感受：
+
+{chr(10).join(observations)}
+
+请将这些片段整合成一篇连贯的日记，描述你这一天的经历和感受。注意：
+1. 保持第一人称（我）
+2. 突出情绪变化和重要时刻
+3. 用狗狗的视角和语气
+4. 保持自然流畅，不要简单罗列
+5. 控制在 200-300 字左右
+
+请用中文回答。"""
+
+        response = self.client.messages.create(
+            model=Config.MODEL,
+            max_tokens=1024,
+            messages=[{"role": "user", "content": prompt}]
+        )
+
+        return next(
+            (block.text for block in response.content if block.type == "text"),
+            ""
+        )

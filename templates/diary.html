@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ diary.title }} - 狗狗日记</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">🐕 狗狗日记</a>
+            <div>
+                <a class="btn btn-outline-light me-2" href="/history">历史记录</a>
+                <a class="btn btn-outline-light" href="/">写新日记</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <div class="row justify-content-center">
+            <div class="col-md-10">
+                <div class="card shadow">
+                    <div class="card-body p-5">
+                        <div class="text-center mb-4">
+                            <h1 class="display-5">{{ diary.title }}</h1>
+                            <p class="text-muted">{{ diary.date }}</p>
+                            <div class="mood-tags mt-3">
+                                {% for mood in diary.mood %}
+                                <span class="badge bg-info me-2">{{ mood }}</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <hr class="my-4">
+
+                        <div class="diary-content">
+                            <p class="lead">{{ diary.content }}</p>
+                        </div>
+
+                        <hr class="my-4">
+
+                        <h5 class="mb-3">今天的照片</h5>
+                        <div class="row g-3">
+                            {% for image in diary.images %}
+                            <div class="col-md-6">
+                                <img src="{{ url_for('static', filename=image.replace('static/', '')) }}"
+                                     class="img-fluid rounded shadow-sm"
+                                     alt="狗狗照片"
+                                     style="cursor: pointer;"
+                                     onclick="window.open(this.src)">
+                            </div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="text-center mt-4">
+                            <small class="text-muted">创建于 {{ diary.created_at[:19].replace('T', ' ') }}</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
